@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.vvp
+
+# LaTeX auxiliary files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+missfont.log
+
+# OS / Editor
+.DS_Store
+*.tmp
+*~

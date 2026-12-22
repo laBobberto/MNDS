@@ -1,0 +1,201 @@
+% !TEX program = xelatex
+% Векторная схема аппаратного стенда TSR (Sprott Case B на 2 x Tang Nano 9K)
+%
+% Как использовать в отчёте LaTeX:
+%   1) Скомпилировать отдельно (pdflatex / xelatex / Overleaf) и вставить PDF:
+%        \includegraphics[width=\textwidth]{tsr_schematic.pdf}
+%   2) Либо скопировать блок \begin{tikzpicture}...\end{tikzpicture} внутрь
+%      \begin{figure}[htbp]\centering\resizebox{\textwidth}{!}{ ... }\end{figure}
+%      (требуются пакеты: amsmath, xcolor, tikz с библиотеками arrows.meta, calc).
+
+\documentclass[border=12pt]{standalone}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T2A,T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage[russian,english]{babel}
+\else
+  \usepackage{fontspec}
+  \defaultfontfeatures{Ligatures=TeX}
+  \setmainfont{DejaVu Sans}
+  \setmonofont{DejaVu Sans Mono}
+  \usepackage{polyglossia}
+  \setmainlanguage{russian}
+  \setotherlanguage{english}
+\fi
+
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc}
+
+% Академическая цветовая палитра
+\definecolor{cMasterBg}{HTML}{EEF4FF}
+\definecolor{cMasterBd}{HTML}{1D4ED8}
+\definecolor{cSlaveBg}{HTML}{FFF1F2}
+\definecolor{cSlaveBd}{HTML}{BE123C}
+\definecolor{cAnalogBg}{HTML}{ECFDF5}
+\definecolor{cAnalogBd}{HTML}{047857}
+\definecolor{cPcBg}{HTML}{F8FAFC}
+\definecolor{cPcBd}{HTML}{334155}
+\definecolor{cBus}{HTML}{1E293B}
+\definecolor{cSync}{HTML}{D97706}
+\definecolor{cGnd}{HTML}{475569}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\small,
+    >=Stealth,
+    line width=0.9pt,
+    block/.style={
+        draw, rounded corners=3pt, align=center,
+        minimum height=1.2cm, inner sep=6pt
+    },
+    pinlbl/.style={
+        font=\ttfamily\scriptsize, fill=white, inner sep=1.2pt
+    },
+    buslbl/.style={
+        font=\sffamily\scriptsize, fill=white, inner sep=1.5pt
+    }
+]
+
+% ==================== ВЕРХНИЙ УРОВЕНЬ: ПК (GUI + UART) ====================
+\node[block, fill=cPcBg, draw=cPcBd, line width=1.1pt, minimum width=9.6cm, minimum height=1.2cm]
+    (pc) at (9.35, 4.5) {
+        \textbf{ПК: GUI-осциллограф (\texttt{tsr\_live\_gui.py})}\\[2pt]
+        {\scriptsize Телеметрия по UART (115200 бод, 8N1) и управление каналами \texttt{X / Y / Z}, TSR, $K$, авто-TSR}
+    };
+
+% ==================== ЦЕПОЧКА СИГНАЛОВ (СЛЕВА НАПРАВО) ====================
+% 1. ПЛИС 1 (Master) : x in [-2.1, 2.1]
+\node[block, fill=cMasterBg, draw=cMasterBd, line width=1.2pt, minimum width=4.2cm, minimum height=3.4cm]
+    (fpga1) at (0, 0) {};
+\node[anchor=north, font=\sffamily\bfseries\small, text=cMasterBd] at ($(fpga1.north)+(0,-0.12)$)
+    {ПЛИС 1 (Master)};
+\node[anchor=north, font=\sffamily\scriptsize, text=cPcBd] at ($(fpga1.north)+(0,-0.48)$)
+    {Tang Nano 9K (\texttt{27 МГц})};
+\node[draw=cMasterBd!60, fill=white, rounded corners=2pt, align=center, font=\scriptsize, inner sep=4pt]
+    at ($(fpga1.center)+(0,-0.2)$) {
+        \textbf{Ядро CD (Q8.24)}\\
+        Sprott Case B, $h = 0.005$\\
+        $f_{\text{дискр}} = 200\text{ Гц}$\\[2pt]
+        \texttt{SPI Master (DAC)}
+    };
+
+% 2. ЦАП 1 (DAC121S101) : x in [4.9, 7.8]
+\node[block, fill=cAnalogBg, draw=cAnalogBd, line width=1.1pt, minimum width=2.9cm, minimum height=2.5cm]
+    (dac1) at (6.35, 0) {};
+\node[anchor=north, font=\sffamily\bfseries\small, text=cAnalogBd] at ($(dac1.north)+(0,-0.12)$)
+    {ЦАП 1};
+\node[align=center, font=\scriptsize] at ($(dac1.center)+(0,-0.15)$) {
+    \texttt{DAC121S101}\\
+    12 бит, SPI\\[3pt]
+    \texttt{1:VOUT} $\rightarrow$ \textbf{Точка 1}\\
+    \texttt{3:VA = +3.3 В}
+};
+
+% 3. АЦП (MCP3201) : x in [10.2, 13.4]
+\node[block, fill=cAnalogBg, draw=cAnalogBd, line width=1.1pt, minimum width=3.2cm, minimum height=2.5cm]
+    (adc) at (11.8, 0) {};
+\node[anchor=north, font=\sffamily\bfseries\small, text=cAnalogBd] at ($(adc.north)+(0,-0.12)$)
+    {АЦП};
+\node[align=center, font=\scriptsize] at ($(adc.center)+(0,-0.15)$) {
+    \texttt{MCP3201 (CJMCU-3021)}\\
+    12 бит, SPI\\[3pt]
+    \texttt{IN+}: сигнал, \texttt{IN-}: \texttt{GND}\\
+    \texttt{VCC, REF = +3.3 В}
+};
+
+% 4. ПЛИС 2 (Slave + TSR) : x in [16.4, 21.0]
+\node[block, fill=cSlaveBg, draw=cSlaveBd, line width=1.2pt, minimum width=4.6cm, minimum height=3.4cm]
+    (fpga2) at (18.7, 0) {};
+\node[anchor=north, font=\sffamily\bfseries\small, text=cSlaveBd] at ($(fpga2.north)+(0,-0.12)$)
+    {ПЛИС 2 (Slave + TSR)};
+\node[anchor=north, font=\sffamily\scriptsize, text=cPcBd] at ($(fpga2.north)+(0,-0.48)$)
+    {Tang Nano 9K (\texttt{27 МГц})};
+\node[draw=cSlaveBd!60, fill=white, rounded corners=2pt, align=center, font=\scriptsize, inner sep=4pt]
+    at ($(fpga2.center)+(0,-0.2)$) {
+        \textbf{Контроллер TSR}\\
+        Окно: $400 \times 12$ бит (\texttt{BSRAM})\\
+        $120$ итераций ($K=2.5$)\\
+        \textbf{Ядро CD (Q8.24)} + \texttt{SPI}
+    };
+
+% 5. ЦАП 2 (MCP4921) : x in [23.6, 26.6]
+\node[block, fill=cAnalogBg, draw=cAnalogBd, line width=1.1pt, minimum width=3.0cm, minimum height=2.5cm]
+    (dac2) at (25.1, 0) {};
+\node[anchor=north, font=\sffamily\bfseries\small, text=cAnalogBd] at ($(dac2.north)+(0,-0.12)$)
+    {ЦАП 2};
+\node[align=center, font=\scriptsize] at ($(dac2.center)+(0,-0.15)$) {
+    \texttt{MCP4921}\\
+    12 бит, SPI\\[3pt]
+    \texttt{8:VOUT} $\rightarrow$ \textbf{Точка 2}\\
+    \texttt{1:VDD, 6:VREF = +3.3 В}
+};
+
+% ==================== СОЕДИНЕНИЯ: ПЛИС 1 -> ЦАП 1 (зазор 2.8 см) ====================
+\draw[->, cBus] ($(fpga1.east)+(0,0.65)$)  -- node[above, pinlbl] {39:oDIN $\rightarrow$ 4:DIN}   ($(dac1.west)+(0,0.65)$);
+\draw[->, cBus] ($(fpga1.east)+(0,0.0)$)   -- node[above, pinlbl] {25:oSCLK $\rightarrow$ 5:SCLK} ($(dac1.west)+(0,0.0)$);
+\draw[->, cBus] ($(fpga1.east)+(0,-0.65)$) -- node[above, pinlbl] {38:oSYNC $\rightarrow$ 6:SYNC\#}($(dac1.west)+(0,-0.65)$);
+
+% ==================== АНАЛОГОВЫЙ КАНАЛ: ЦАП 1 -> АЦП (зазор 2.4 см) ====================
+\draw[->, cAnalogBd, line width=1.5pt] (dac1.east) --
+    node[above, buslbl, text=cAnalogBd] {\textbf{Точка 1}}
+    node[below, pinlbl] {1:VOUT $\rightarrow$ IN+} (adc.west);
+
+% ==================== СОЕДИНЕНИЯ: АЦП -> ПЛИС 2 (зазор 3.0 см) ====================
+\draw[<-, cBus] ($(adc.east)+(0,0.65)$)  -- node[above, pinlbl] {CS $\leftarrow$ 27:oADC\_CS}    ($(fpga2.west)+(0,0.65)$);
+\draw[->, cBus] ($(adc.east)+(0,0.0)$)   -- node[above, pinlbl] {OUT $\rightarrow$ 26:iADC\_DOUT} ($(fpga2.west)+(0,0.0)$);
+\draw[<-, cBus] ($(adc.east)+(0,-0.65)$) -- node[above, pinlbl] {CLK $\leftarrow$ 25:oADC\_SCLK} ($(fpga2.west)+(0,-0.65)$);
+
+% ==================== СОЕДИНЕНИЯ: ПЛИС 2 -> ЦАП 2 (зазор 2.6 см) ====================
+\draw[->, cBus] ($(fpga2.east)+(0,0.65)$)  -- node[above, pinlbl] {39:oDAC\_DIN $\rightarrow$ 4:SDI}  ($(dac2.west)+(0,0.65)$);
+\draw[->, cBus] ($(fpga2.east)+(0,0.0)$)   -- node[above, pinlbl] {37:oDAC\_SCLK $\rightarrow$ 3:SCK}($(dac2.west)+(0,0.0)$);
+\draw[->, cBus] ($(fpga2.east)+(0,-0.65)$) -- node[above, pinlbl] {38:oDAC\_SYNC $\rightarrow$ 2:CS\#}($(dac2.west)+(0,-0.65)$);
+
+% Выход Точка 2
+\draw[->, cAnalogBd, line width=1.5pt] (dac2.east) -- ++(1.1,0)
+    node[right, font=\sffamily\bfseries\small, text=cAnalogBd] {Точка 2};
+
+% ==================== UART СВЯЗЬ С ПК ====================
+\draw[<->, cMasterBd, line width=1.1pt] (fpga1.north) |-
+    node[pos=0.73, above, buslbl, text=cMasterBd] {UART1 (USB-C: 17 TX, 18 RX) --- \texttt{M=XXXX YYYY ZZZZ}}
+    ($(pc.west)+(0,-0.15)$);
+
+\draw[<->, cSlaveBd, line width=1.1pt] (fpga2.north) |-
+    node[pos=0.73, above, buslbl, text=cSlaveBd] {UART2 (USB-C: 17 TX, 18 RX) --- \texttt{P, C, A, D, E, S=...}}
+    ($(pc.east)+(0,-0.15)$);
+
+% ==================== ТАКТОВАЯ СИНХРОНИЗАЦИЯ (ПИН 28 -> ПИН 28) ====================
+\draw[->, cSync, line width=1.3pt, dashed]
+    (fpga1.south) -- ++(0,-0.95) -|
+    node[pos=0.25, above, buslbl, text=cSync] {\textbf{Общий такт выборки 200 Гц:} пин 28 (\texttt{oSYNC\_TICK}) $\longrightarrow$ пин 28 (\texttt{iSYNC\_TICK})}
+    (fpga2.south);
+
+% ==================== ОБЩАЯ ШИНА ЗЕМЛИ (GND) ====================
+\draw[cGnd, line width=1.2pt] (-2.1,-3.8) -- (26.6,-3.8)
+    node[right, font=\sffamily\bfseries\scriptsize, text=cGnd] {Общая шина GND};
+
+\draw[cGnd] (-0.9,-1.7)  -- (-0.9,-3.8);  \fill[cGnd] (-0.9,-3.8)  circle (1.8pt);
+\draw[cGnd] (6.35,-1.25) -- (6.35,-3.8);  \fill[cGnd] (6.35,-3.8)  circle (1.8pt);
+\draw[cGnd] (11.8,-1.25) -- (11.8,-3.8);  \fill[cGnd] (11.8,-3.8)  circle (1.8pt);
+\draw[cGnd] (19.6,-1.7)  -- (19.6,-3.8);  \fill[cGnd] (19.6,-3.8)  circle (1.8pt);
+\draw[cGnd] (25.1,-1.25) -- (25.1,-3.8);  \fill[cGnd] (25.1,-3.8)  circle (1.8pt);
+
+\node[pinlbl, text=cGnd] at (-0.9,-3.3) {GND};
+\node[pinlbl, text=cGnd] at (6.35,-3.3) {2:GND};
+\node[pinlbl, text=cGnd] at (11.8,-3.3) {GND, IN-};
+\node[pinlbl, text=cGnd] at (19.6,-3.3) {GND};
+\node[pinlbl, text=cGnd] at (25.1,-3.3) {5:LDAC\#, 7:VSS};
+
+% ==================== ЛЕГЕНДА СНИЗУ ====================
+\node[anchor=west, font=\sffamily\scriptsize, text=cPcBd] at (-2.1,-4.45) {
+    \textbf{Обозначения:} \quad
+    \textcolor{cBus}{\rule[2pt]{14pt}{1pt}}~цифровые линии SPI (3.3~В); \quad
+    \textcolor{cAnalogBd}{\rule[2pt]{14pt}{1.5pt}}~аналоговый сигнал ($0 \dots 3.3$~В); \quad
+    \textcolor{cSync}{\textbf{- - -}}~синхронизация выборки 200~Гц; \quad
+    \textcolor{cGnd}{\rule[2pt]{14pt}{1.2pt}}~общая земля (GND).
+};
+
+\end{tikzpicture}
+\end{document}
